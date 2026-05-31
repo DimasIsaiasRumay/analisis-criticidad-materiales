@@ -1,0 +1,123 @@
+# ══════════════════════════════════════════════════════════════
+# Configuración del Sistema de Análisis de Criticidad de Materiales
+# ══════════════════════════════════════════════════════════════
+# Este archivo contiene TODA la configuración de negocio externalizada.
+# Los datos sensibles (URLs de empresa, credenciales) se leen de
+# variables de entorno definidas en .env (ver .env.example).
+# ══════════════════════════════════════════════════════════════
+
+# ── Rutas de archivos ──────────────────────────────────────────
+rutas:
+  maestro: "data/raw/Listado materiales.xlsx"
+  proyectos: "data/raw/Reporte_Materiales_Suministros_20250402011515.xlsx"
+  salida: "data/processed/"
+  hojas_proyectos:
+    - "Materiales y Suministros"
+    - "Materiales"
+    - "Suministros"
+
+# ── Columnas requeridas (Contratos de Datos) ────────────────────
+columnas_requeridas:
+  maestro:
+    - "CODIGO"
+    - "TIPO"
+    - "USD"
+  proyectos:
+    - "Codigo"
+    - "Cantidad"
+    - "Precio SW"
+
+# ── Umbrales ABC ────────────────────────────────────────────────
+# A: el primer 80% del acumulado. B: del 80% al 95%. C: el resto.
+# Estos valores siguen la regla de Pareto clásica (80/20).
+abc:
+  A: 0.80
+  B: 0.95
+
+# ── Esquema de criticidad DOBLE (cruce de 2 métricas ABC) ──────
+# Cuando cruzamos 2 clasificaciones ABC, hay 9 combinaciones posibles.
+# Este esquema las reduce a 5 niveles de criticidad interpretables
+# para la toma de decisiones de inventario.
+criticidad_doble:
+  "A,A": "Crítico"
+  "A,B": "Alto"
+  "A,C": "Medio"
+  "B,A": "Alto"
+  "B,B": "Medio"
+  "B,C": "Bajo"
+  "C,A": "Medio"
+  "C,B": "Bajo"
+  "C,C": "Mínimo"
+
+# ── Esquema de criticidad TRIPLE ────────────────────────────────
+# Criterios: Crítico=3A, Alto=2A, Medio=1A ó 3B, Bajo=1+B sin A, Mínimo=3C
+criticidad_triple:
+  critico: {min_A: 3}
+  alto: {min_A: 2}
+  medio: {min_A: 1, or_all_B: true}
+  bajo: {min_B: 1, max_A: 0}
+  minimo: {default: true}
+
+# ── Análisis estadístico ───────────────────────────────────────
+# Pesos del Score de Criticidad compuesto.
+# El costo pesa más (50%) porque un material caro y frecuente es el que
+# más impacta en el presupuesto. La frecuencia (30%) indica dependencia
+# operativa. La cantidad (20%) indica volumen pero no necesariamente
+# impacto financiero.
+# Fórmula: Score = (Costo_norm × 0.50) + (Frecuencia_norm × 0.30) + (Cantidad_norm × 0.20)
+estadistico:
+  pesos:
+    costo: 0.50
+    frecuencia: 0.30
+    cantidad: 0.20
+  umbral_dispersion: 20     # % de desviación precio real vs maestro para alerta
+  umbral_critico: 70        # Score > 70 → 🔴 Revisar Stock
+  umbral_atencion: 40       # Score > 40 → 🟡 Atención Necesaria
+
+# ── Estilos de criticidad (colores para tablas y gráficos) ──────
+estilos_criticidad:
+  Crítico: {bg: "#ffcccc", color: "black", bold: true}
+  Alto:    {bg: "#ffe5cc", color: "black"}
+  Medio:   {bg: "#ffffcc", color: "black"}
+  Bajo:    {bg: "#e5ffcc", color: "black"}
+  Mínimo:  {bg: "#f0f0f0", color: "black"}
+
+orden_criticidad:
+  Crítico: 0
+  Alto: 1
+  Medio: 2
+  Bajo: 3
+  Mínimo: 4
+  Sin datos: 5
+
+# ── Colores gráfico torta triple ───────────────────────────────
+colores_torta:
+  - "#ff4444"   # Crítico
+  - "#ff9933"   # Alto
+  - "#ffdd00"   # Medio
+  - "#66cc44"   # Bajo
+  - "#aaaaaa"   # Mínimo
+
+# ── API ERP Odoo (Fase 2) ──────────────────────────────────────
+# TODOS los datos sensibles se leen de variables de entorno (.env).
+# Ver .env.example para la lista de variables requeridas.
+erp:
+  url: "${ERP_URL}"           # Se resuelve en runtime desde os.environ
+  database: "${ERP_DATABASE}"
+  user: "${ERP_USER}"
+  api_key: "${ERP_API_KEY}"
+  protocol: "xmlrpc"
+  timeout: 30
+  retry_max: 3
+  endpoints:
+    common: "/xmlrpc/2/common"
+    object: "/xmlrpc/2/object"
+  modelos:
+    stock: "stock.quant"
+    movimientos: "stock.move"
+
+# ── Dashboard ──────────────────────────────────────────────────
+dashboard:
+  host: "127.0.0.1"
+  port: 8050
+  debug: true

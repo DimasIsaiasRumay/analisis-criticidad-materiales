@@ -1,0 +1,6 @@
+pandas
+openpyxl
+dash
+dash-bootstrap-components
+plotly
+pyyaml
